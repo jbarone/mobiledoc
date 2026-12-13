@@ -8,7 +8,7 @@ Zapier sets up automations with Triggers and Actions, which allows you to create
 
 > **Example**: When someone new subscribes to a newsletter on a Ghost site (Trigger) then the contact information is automatically pushed into MailChimp (Action).
 
-**Here are the most popular Ghost<>Zapier automation templates:** 
+**Here are the most popular Ghost\<>Zapier automation templates:**
 
 <script src="https://zapier.com/apps/embed/widget.js?services=Ghost&container=true&limit=8"></script>
 
@@ -16,7 +16,7 @@ Zapier sets up automations with Triggers and Actions, which allows you to create
 
 One of the biggest advantages of using Ghost over centralised platforms is that you have total control over the front end of your site. Either customise your existing theme, or create a new theme from scratch with our [Theme SDK](https://themes.ghost.org).
 
-You can integrate _any_ front end code into a Ghost theme without restriction, and it will work just fine. No restrictions!
+You can integrate *any* front end code into a Ghost theme without restriction, and it will work just fine. No restrictions!
 
 **Here are some common examples**:
 
@@ -33,4 +33,3 @@ Ghost itself is driven by a set of core APIs, and so you can access the Public G
 > The Ghost API is [thoroughly documented](https://api.ghost.org) and straightforward to work with for developers of almost any level.
 
 Alright, the last post in our welcome-series! If you're curious about creating your own Ghost theme from scratch, here are [some more details](/themes/) on how that works.
-

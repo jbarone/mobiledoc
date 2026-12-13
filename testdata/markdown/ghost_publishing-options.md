@@ -51,4 +51,3 @@ This tool allows you to inject code on a per post or page basis, or across your 
 **To add code to a post or page**, use the code injection tool within the post settings menu. This is useful if you want to add art direction, scripts or styles that are only applicable to one post or page.
 
 From here, you might be interested in managing some more specific [admin settings](/admin-settings/)!
-

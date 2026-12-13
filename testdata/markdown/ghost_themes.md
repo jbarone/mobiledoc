@@ -16,4 +16,3 @@ The best way to learn how to write your own Ghost theme is to have a look at [th
 We've got [full and extensive theme documentation](https://themes.ghost.org/v2.0.0/docs) which outlines every template file, context and helper that you can use.
 
 If you want to chat with other people making Ghost themes to get any advice or help, there's also a **themes** section on our [public Ghost forum](https://forum.ghost.org/c/themes).
-

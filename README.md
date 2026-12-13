@@ -1,12 +1,16 @@
 ## Mobiledoc Renderer
 
 [![MIT License](https://img.shields.io/badge/license-MIT-brightgreen.svg)](/LICENSE)
+[![Go Reference](https://pkg.go.dev/badge/github.com/jbarone/mobiledoc.svg)](https://pkg.go.dev/github.com/jbarone/mobiledoc)
+[![Go Report Card](https://goreportcard.com/badge/github.com/jbarone/mobiledoc)](https://goreportcard.com/report/github.com/jbarone/mobiledoc)
 
-This is a library for rendering the [Mobiledoc
-format](https://github.com/bustlelabs/mobiledoc-kit/blob/master/MOBILEDOC.md)
-used by [Mobiledoc-Kit](https://github.com/bustlelabs/mobiledoc-kit).
+A Go library for parsing the [Mobiledoc
+format](https://github.com/bustle/mobiledoc-kit/blob/master/MOBILEDOC.md) used
+by [Mobiledoc-Kit](https://github.com/bustle/mobiledoc-kit) and rendering it as
+Markdown (CommonMark).
 
-Currently this library only supports rendering to Markdown.
+Mobiledoc versions 0.3.0, 0.3.1 and 0.3.2 are supported. 0.3.2 is the latest
+version of the format, which has not changed since 2019.
 
 ## Motivation
 
@@ -14,49 +18,71 @@ This project was created to help with the conversion of Ghost Blog exports to
 Hugo Blog format, using the tool
 [ghostToHugo](http://github.com/jbarone/ghostToHugo). Starting in version 2.0.0
 Ghost switched from using Markdown to using Mobiledoc as the underlying format
-of the post content. This made the conversion tool requirements more complicated
-since understanding Mobiledoc was now necessary.
+of the post content.
 
-## Build status
+The library itself knows nothing about Ghost. Cards and atoms are defined by the
+application that wrote a document, so the application using this library
+supplies the handlers for them.
 
-[![GitHub release](https://img.shields.io/github/release/jbarone/mobiledoc.svg)](https://github.com/jbarone/mobiledoc/releases/latest)
-[![Build Status](https://travis-ci.org/jbarone/mobiledoc.svg?branch=master)](https://travis-ci.org/jbarone/mobiledoc)
-[![Go Report Card](https://goreportcard.com/badge/github.com/jbarone/mobiledoc)](https://goreportcard.com/report/github.com/jbarone/mobiledoc)
+Note that Ghost has since moved from Mobiledoc to its Lexical format (Ghost 5.68
+and later). In a Ghost export, only posts that have not been edited since then
+still carry their content in the `mobiledoc` field.
 
-## Code Example
+## Example
 
-Show what the library does as concisely as possible, developers should be able
-to figure out **how** your project solves their problem by looking at the code
-example. Make sure the API you are showing off is obvious, and that your code is
-short and concise.
+```go
+doc, err := mobiledoc.Parse(data)
+if err != nil {
+	log.Fatal(err)
+}
+
+md := &mobiledoc.Markdown{
+	Cards: map[string]mobiledoc.CardFunc{
+		"note": func(c *mobiledoc.CardSection) (string, error) {
+			var p struct{ Text string }
+			if err := json.Unmarshal(c.Payload, &p); err != nil {
+				return "", err
+			}
+			return "> **Note:** " + p.Text, nil
+		},
+	},
+	Atoms: map[string]mobiledoc.AtomFunc{
+		"soft-return": func(*mobiledoc.Atom) (string, error) {
+			return mobiledoc.HardBreak, nil
+		},
+	},
+}
+if err := md.Render(os.Stdout, doc); err != nil {
+	log.Fatal(err)
+}
+```
+
+By default, cards without a handler are omitted and atoms without one render
+as their text value. Set `UnknownCard` or `UnknownAtom` to change that; for
+example, `mobiledoc.ErrorOnUnknownCard` makes an unhandled card an error.
+
+`Parse` returns a plain `Document` tree, so another output format only needs a
+type switch over its sections and inline content.
 
 ## Installation
 
-Mobiledoc is a Go package library and is intended to be used by other tools. To
-make use of this library, you just need to use the go tools to fetch the library
-and then import into your code.
-
 ```
-$ go get -u github.com/jbarone/mobiledoc
-```
-
-```go
-package main
-
-import "github.com/jbarone/mobiledoc"
+$ go get github.com/jbarone/mobiledoc
 ```
 
 ## API Reference
 
-[GoDocs](https://godoc.org/github.com/jbarone/mobiledoc)
+[pkg.go.dev](https://pkg.go.dev/github.com/jbarone/mobiledoc)
 
 ## Tests
 
-Tests are written using the standard go testing package.
+```
+$ go test ./...
+$ go test -fuzz=FuzzParse -fuzztime=30s .
+```
 
-```
-$ go test
-```
+Golden files are under `testdata/markdown`; regenerate them with
+`go test -run '^TestRender' -update .` and review the diff.
 
 ## Credits
 
