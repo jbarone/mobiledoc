@@ -3,6 +3,7 @@ package mobiledoc
 import (
 	"bytes"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -245,6 +246,116 @@ func TestMarkdown(t *testing.T) {
 			src:  doc("", "", `[["nothing",{}]]`, `[`+p("a")+`,[10,0],`+p("b")+`]`),
 			want: "a\n\nb\n",
 		},
+		{
+			name: "bold punctuation right after a word falls back to plain text",
+			src:  doc(`[["b"]]`, "", "", `[[1,"p",[[0,[],0,"go"],[0,[0],1,"!"]]]]`),
+			want: "go!\n",
+		},
+		{
+			name: "bold ending in punctuation right before a word falls back to plain text",
+			src:  doc(`[["b"]]`, "", "", `[[1,"p",[[0,[0],1,"go!"],[0,[],0,"x"]]]]`),
+			want: "go!x\n",
+		},
+		{
+			name: "bold punctuation between spaces",
+			src:  doc(`[["b"]]`, "", "", `[[1,"p",[[0,[],0,"a "],[0,[0],1,"!"],[0,[],0," c"]]]]`),
+			want: "a **!** c\n",
+		},
+		{
+			name: "link right after an exclamation mark is not an image",
+			src:  doc(`[["a",["href","https://x.com"]]]`, "", "", `[[1,"p",[[0,[],0,"Wow!"],[0,[0],1,"site"]]]]`),
+			want: "Wow\\![site](https://x.com)\n",
+		},
+		{
+			name: "link after an exclamation mark left by dropped bold",
+			src:  doc(`[["b"],["a",["href","https://x.com"]]]`, "", "", `[[1,"p",[[0,[],0,"Wow"],[0,[0],1,"!"],[0,[1],1,"site"]]]]`),
+			want: "Wow\\![site](https://x.com)\n",
+		},
+		{
+			name: "character reference split across text markers",
+			src:  doc("", "", "", `[`+p("AT&", "copy;")+`]`),
+			want: "AT\\&copy;\n",
+		},
+		{
+			name: "adjacent emphasis sharing a delimiter character",
+			src:  doc(`[["i"],["b"]]`, "", "", `[[1,"p",[[0,[0],1,"a"],[0,[1],1,"b"]]]]`),
+			want: "*a***b**\n",
+		},
+		{
+			name: "i and em merged",
+			src:  doc(`[["i"],["em"]]`, "", "", `[[1,"p",[[0,[0],1,"a"],[0,[1],1,"b"]]]]`),
+			want: "*ab*\n",
+		},
+		{
+			name: "bold inside bold flattened",
+			src:  doc(`[["b"],["strong"]]`, "", "", `[[1,"p",[[0,[0],0,"a"],[0,[1],2,"b"]]]]`),
+			want: "**ab**\n",
+		},
+		{
+			name: "link inside link flattened",
+			src: doc(`[["a",["href","https://x.com"]],["a",["href","https://y.com"]]]`, "", "",
+				`[[1,"p",[[0,[0],0,"a"],[0,[1],2,"b"]]]]`),
+			want: "[ab](https://x.com)\n",
+		},
+		{
+			name: "link destination keeps a literal character reference",
+			src:  doc(`[["a",["href","https://x.com/?a=1&copy;=2"]]]`, "", "", `[[1,"p",[[0,[0],1,"x"]]]]`),
+			want: "[x](https://x.com/?a=1&amp;copy;=2)\n",
+		},
+		{
+			name: "link destination keeps a literal backslash",
+			src:  doc(`[["a",["href","https://x.com/a\\*b"]]]`, "", "", `[[1,"p",[[0,[0],1,"x"]]]]`),
+			want: "[x](https://x.com/a\\\\*b)\n",
+		},
+		{
+			name: "numeric reference in a link cannot spell a scheme",
+			src:  doc(`[["a",["href","&#106;avascript:alert(1)"]]]`, "", "", `[[1,"p",[[0,[0],1,"x"]]]]`),
+			want: "[x](&amp;#106;avascript:alert%281%29)\n",
+		},
+		{
+			name: "controls removed before the scheme check",
+			src:  doc(`[["a",["href","java\tscript:alert(1)"]]]`, "", "", `[[1,"p",[[0,[0],1,"x"]]]]`),
+			want: "[x](unsafe:javascript:alert%281%29)\n",
+		},
+		{
+			name: "leading controls trimmed before the scheme check",
+			src:  doc(`[["a",["href","\u0001 VBScript:x"]]]`, "", "", `[[1,"p",[[0,[0],1,"x"]]]]`),
+			want: "[x](unsafe:VBScript:x)\n",
+		},
+		{
+			name: "controls inside a URL percent-encoded",
+			src:  doc(`[["a",["href","https://x.com/a\u0001b\u007f"]]]`, "", "", `[[1,"p",[[0,[0],1,"x"]]]]`),
+			want: "[x](https://x.com/a%01b)\n",
+		},
+		{
+			name: "link with only controls and spaces is plain text",
+			src:  doc(`[["a",["href","\u0001 \t"]]]`, "", "", `[[1,"p",[[0,[0],1,"x"]]]]`),
+			want: "x\n",
+		},
+		{
+			name: "image section URL normalized",
+			src:  doc("", "", "", `[[2," java\nscript:alert(1)"],[2,"a b&copy;"],[2,"\u0001"]]`),
+			want: "![](unsafe:javascript:alert%281%29)\n\n![](a%20b&amp;copy;)\n",
+		},
+		{
+			name: "atom handler inside code",
+			md: &Markdown{Atoms: map[string]AtomFunc{
+				"x":  func(*Atom) (string, error) { return "X", nil },
+				"br": func(*Atom) (string, error) { return HardBreak, nil },
+			}},
+			src:  doc(`[["code"]]`, `[["x","text",{}],["br","",{}]]`, "", `[[1,"p",[[0,[0],0,"a"],[1,[],0,0],[1,[],0,1],[0,[],1,"b"]]]]`),
+			want: "`aX b`\n",
+		},
+		{
+			name: "unknown atom inside code rendered as its raw text",
+			src:  doc(`[["code"]]`, `[["x","*t*",{}]]`, "", `[[1,"p",[[0,[0],0,"a"],[1,[],1,0]]]]`),
+			want: "`a*t*`\n",
+		},
+		{
+			name: "adjacent code spans merged",
+			src:  doc(`[["code"],["b"]]`, "", "", `[[1,"p",[[0,[0],1,"a"],[0,[1,0],2,"b"],[0,[],0,"c"]]]]`),
+			want: "`ab`c\n",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -256,6 +367,53 @@ func TestMarkdown(t *testing.T) {
 				t.Errorf("got:\n%q\nwant:\n%q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestMarkdown_preservesDocument(t *testing.T) {
+	srcs := []string{
+		doc(`[["b"],["b"],["i"],["em"]]`, "", "", `[[1,"p",[[0,[0],1,"a"],[0,[1],1,"b"],[0,[0],1,"c"],[0,[2,3],2,"d"],[0,[3],1,"e"]]],
+			[3,"ul",[[[0,[0],1,"x"],[0,[1],1,"y"]]]]]`),
+		doc(`[["a",["href"," java\tscript:x"]],["code"]]`, `[["x","t",{}]]`, "", `[[1,"p",[[0,[0],0," a "],[1,[1],2,0]]],[2,"a b"]]`),
+	}
+	for _, src := range srcs {
+		d, err := Parse([]byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := Parse([]byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		if err := (&Markdown{}).Render(&buf, d); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(d, want) {
+			t.Errorf("Render modified the document for %s", src)
+		}
+	}
+}
+
+// BenchmarkRenderAdjacentMarkups renders a paragraph of many adjacent bold
+// markers, which are merged into one markup; the merge must take linear
+// time.
+func BenchmarkRenderAdjacentMarkups(b *testing.B) {
+	const n = 10000
+	content := make([]Inline, n)
+	for i := range content {
+		content[i] = &Markup{Tag: "b", Children: []Inline{&Text{Value: "x"}}}
+	}
+	d := &Document{Version: "0.3.2", Sections: []Section{&MarkupSection{Tag: "p", Content: content}}}
+	md := &Markdown{}
+	var buf bytes.Buffer
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		buf.Reset()
+		if err := md.Render(&buf, d); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 
@@ -293,6 +451,20 @@ func TestMarkdown_errors(t *testing.T) {
 				"x": func(*Atom) (string, error) { return "", errHandler },
 			}},
 			src:  doc("", `[["x","",{}]]`, "", `[[3,"ul",[[[1,[],0,0]]]]]`),
+			want: errHandler,
+		},
+		{
+			name: "strict unknown atom inside code",
+			md:   &Markdown{UnknownAtom: ErrorOnUnknownAtom},
+			src:  doc(`[["code"]]`, `[["mention","@bob",{}]]`, "", `[[1,"p",[[1,[0],1,0]]]]`),
+			want: ErrUnknownAtom,
+		},
+		{
+			name: "atom handler error inside code",
+			md: &Markdown{Atoms: map[string]AtomFunc{
+				"x": func(*Atom) (string, error) { return "", errHandler },
+			}},
+			src:  doc(`[["b"],["code"]]`, `[["x","",{}]]`, "", `[[1,"p",[[1,[0,1],2,0]]]]`),
 			want: errHandler,
 		},
 	}

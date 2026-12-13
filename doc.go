@@ -25,6 +25,12 @@
 // atoms without one are rendered as their text. Set Markdown.UnknownCard or
 // Markdown.UnknownAtom to change that, for example to ErrorOnUnknownCard.
 //
+// The output is CommonMark, plus the GitHub Flavored Markdown strikethrough
+// extension for the s markup. Link and image URLs are normalized rather than
+// sanitized: javascript: and vbscript: URLs are neutralized, but other schemes
+// pass through. If documents are untrusted, sanitize the HTML that your
+// Markdown processor produces.
+//
 // To produce a format other than Markdown, walk the Document with a type
 // switch over its Section and Inline types.
 package mobiledoc

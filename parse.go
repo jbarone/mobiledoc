@@ -1,6 +1,7 @@
 package mobiledoc
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -46,10 +47,13 @@ func ParseReader(r io.Reader) (*Document, error) {
 // are supported.
 //
 // Parsing is strict about structure and lenient about vocabulary. A document
-// with missing fields, out-of-range indexes or values of the wrong type is
-// rejected with an error wrapping ErrInvalid. Tag names outside the spec's
-// lists are kept (lowercased), and sections of an unknown type are skipped,
-// since the spec reserves those identifiers for future use.
+// with missing or null required fields, out-of-range or null indexes, values
+// of the wrong type, or markups left open at the end of a section is rejected
+// with an error wrapping ErrInvalid. The markups, atoms and cards tables may
+// be missing or null, attributes may be null, and card and atom payloads may
+// be any JSON value, null included. Tag names outside the spec's lists are
+// kept (lowercased), and sections of an unknown type are skipped, since the
+// spec reserves those identifiers for future use.
 func Parse(data []byte) (*Document, error) {
 	var top struct {
 		Version  *string           `json:"version"`
@@ -178,10 +182,13 @@ func parseCardDef(f []json.RawMessage) (CardSection, error) {
 	return c, nil
 }
 
-// parseAttrs parses a flat [key, value, key, value, ...] array. A null or
-// empty array yields nil.
+// parseAttrs parses an optional flat [key, value, key, value, ...] array of
+// strings. A null or empty array yields nil; a null key or value is invalid.
 func parseAttrs(raw json.RawMessage) (map[string]string, error) {
-	var kv []string
+	if isNull(raw) {
+		return nil, nil
+	}
+	var kv []*string
 	if err := decode(raw, &kv, "attributes"); err != nil {
 		return nil, err
 	}
@@ -193,16 +200,28 @@ func parseAttrs(raw json.RawMessage) (map[string]string, error) {
 	}
 	attrs := make(map[string]string, len(kv)/2)
 	for i := 0; i < len(kv); i += 2 {
-		attrs[kv[i]] = kv[i+1]
+		if kv[i] == nil || kv[i+1] == nil {
+			return nil, invalidf("attribute %d: null", i/2)
+		}
+		attrs[*kv[i]] = *kv[i+1]
 	}
 	return attrs, nil
 }
 
+// decode unmarshals a required value. Unlike json.Unmarshal, which leaves
+// the target untouched for null, it rejects null.
 func decode(raw json.RawMessage, v any, what string) error {
+	if isNull(raw) {
+		return invalidf("%s: null", what)
+	}
 	if err := json.Unmarshal(raw, v); err != nil {
 		return invalidf("%s: %v", what, err)
 	}
 	return nil
+}
+
+func isNull(raw json.RawMessage) bool {
+	return bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
 }
 
 // section parses one entry of the sections array. It returns nil, nil for a
@@ -326,6 +345,9 @@ func (p *parser) markers(raw json.RawMessage) ([]Inline, error) {
 			return nil, fmt.Errorf("marker %d: %w", i, err)
 		}
 	}
+	if len(stack) > 0 {
+		return nil, invalidf("%d markups left open", len(stack))
+	}
 	return root, nil
 }
 
@@ -339,7 +361,7 @@ func (p *parser) marker(raw json.RawMessage, add func(Inline), stack *[]*Markup)
 	}
 	var (
 		typ   int
-		opens []int
+		opens []*int
 		close int
 	)
 	if err := decode(f[0], &typ, "marker type"); err != nil {
@@ -352,11 +374,14 @@ func (p *parser) marker(raw json.RawMessage, add func(Inline), stack *[]*Markup)
 		return err
 	}
 
-	for _, idx := range opens {
-		if idx < 0 || idx >= len(p.markups) {
-			return invalidf("markup index %d out of range (%d markups)", idx, len(p.markups))
+	for i, idx := range opens {
+		if idx == nil {
+			return invalidf("open markup %d: null", i)
 		}
-		def := p.markups[idx]
+		if *idx < 0 || *idx >= len(p.markups) {
+			return invalidf("markup index %d out of range (%d markups)", *idx, len(p.markups))
+		}
+		def := p.markups[*idx]
 		m := &Markup{Tag: def.tag, Attrs: def.attrs}
 		add(m)
 		*stack = append(*stack, m)

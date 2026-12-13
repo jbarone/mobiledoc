@@ -46,6 +46,36 @@ func TestParse_invalid(t *testing.T) {
 			"unknown markup closed later, too many closes",
 			`{"version":"0.3.1","markups":[["span"]],"sections":[[1,"p",[[0,[0],0,"a"],[0,[],2,"b"]]]]}`,
 		},
+		{"markups left open", `{"version":"0.3.1","markups":[["b"]],"sections":[[1,"p",[[0,[0],0,"a"]]]]}`},
+		{"markups left open in a list item", `{"version":"0.3.1","markups":[["b"]],"sections":[[3,"ul",[[[0,[0],1,"a"]],[[0,[0],0,"b"]]]]]}`},
+		{"open markup index fractional", `{"version":"0.3.1","markups":[["b"]],"sections":[[1,"p",[[0,[0.5],1,"x"]]]]}`},
+
+		// null in required fields and indexes
+		{"version null", `{"version":null,"sections":[]}`},
+		{"sections null", `{"version":"0.3.1","sections":null}`},
+		{"markup null", `{"version":"0.3.1","markups":[null],"sections":[]}`},
+		{"markup tag null", `{"version":"0.3.1","markups":[[null]],"sections":[]}`},
+		{"markup attribute null", `{"version":"0.3.1","markups":[["a",["href",null]]],"sections":[]}`},
+		{"atom name null", `{"version":"0.3.1","atoms":[[null,"y",{}]],"sections":[]}`},
+		{"atom text null", `{"version":"0.3.1","atoms":[["x",null,{}]],"sections":[]}`},
+		{"card name null", `{"version":"0.3.1","cards":[[null,{}]],"sections":[]}`},
+		{"section null", `{"version":"0.3.1","sections":[null]}`},
+		{"section type null", `{"version":"0.3.1","sections":[[null,"p",[]]]}`},
+		{"markup section tag null", `{"version":"0.3.1","sections":[[1,null,[]]]}`},
+		{"markers null", `{"version":"0.3.1","sections":[[1,"p",null]]}`},
+		{"section attribute null", `{"version":"0.3.2","sections":[[1,"p",[],["data-md-text-align",null]]]}`},
+		{"list tag null", `{"version":"0.3.1","sections":[[3,null,[]]]}`},
+		{"list items null", `{"version":"0.3.1","sections":[[3,"ul",null]]}`},
+		{"list item null", `{"version":"0.3.1","sections":[[3,"ul",[null]]]}`},
+		{"image src null", `{"version":"0.3.1","sections":[[2,null]]}`},
+		{"card index null", `{"version":"0.3.1","cards":[["x",{}]],"sections":[[10,null]]}`},
+		{"marker null", `{"version":"0.3.1","sections":[[1,"p",[null]]]}`},
+		{"marker type null", `{"version":"0.3.1","sections":[[1,"p",[[null,[],0,"x"]]]]}`},
+		{"open markups null", `{"version":"0.3.1","sections":[[1,"p",[[0,null,0,"x"]]]]}`},
+		{"open markup index null", `{"version":"0.3.1","markups":[["b"]],"sections":[[1,"p",[[0,[null],1,"x"]]]]}`},
+		{"closed markup count null", `{"version":"0.3.1","sections":[[1,"p",[[0,[],null,"x"]]]]}`},
+		{"text value null", `{"version":"0.3.1","sections":[[1,"p",[[0,[],0,null]]]]}`},
+		{"atom index null", `{"version":"0.3.1","atoms":[["x","y",{}]],"sections":[[1,"p",[[1,[],0,null]]]]}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -142,9 +172,22 @@ func TestParse_tree(t *testing.T) {
 			want: []Section{&ImageSection{Src: "x.png"}},
 		},
 		{
-			name: "markups left open at the end of a section",
-			json: `{"version":"0.3.1","markups":[["b"]],"sections":[[1,"p",[[0,[0],0,"a"]]]]}`,
-			want: []Section{&MarkupSection{Tag: "p", Content: []Inline{&Markup{Tag: "b", Children: []Inline{text("a")}}}}},
+			name: "optional tables, attributes and payloads may be null",
+			json: `{"version":"0.3.2","markups":[["a",null]],"atoms":[["x","y",null]],"cards":[["c",null]],
+				"sections":[[1,"p",[[0,[0],0,"a"],[1,[],1,0]],null],[3,"ul",[[[0,[],0,"b"]]],null],[10,0]]}`,
+			want: []Section{
+				&MarkupSection{Tag: "p", Content: []Inline{&Markup{Tag: "a", Children: []Inline{
+					text("a"),
+					&Atom{Name: "x", Text: "y", Payload: json.RawMessage(`null`)},
+				}}}},
+				&ListSection{Tag: "ul", Items: [][]Inline{{text("b")}}},
+				&CardSection{Name: "c", Payload: json.RawMessage(`null`)},
+			},
+		},
+		{
+			name: "markups, atoms and cards tables null",
+			json: `{"version":"0.3.1","markups":null,"atoms":null,"cards":null,"sections":[[2,"x.png"]]}`,
+			want: []Section{&ImageSection{Src: "x.png"}},
 		},
 	}
 	for _, tt := range tests {
